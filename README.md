@@ -11,11 +11,9 @@
 
 [Try TreeList Online](https://ahmedabdelmlak.github.io/TreeList/) *(Coming soon)*
 
-## 📸 Screenshots
 
-| Desktop View | Mobile View | Dark Mode |
-|--------------|-------------|-----------|
-| ![Desktop](docs/desktop.png) | ![Mobile](docs/mobile.png) | ![Dark](docs/dark.png) |
+
+
 
 *Screenshots coming soon*
 
@@ -202,7 +200,7 @@ This project is licensed under the MIT License.
 
 - Inspired by Workflowy and modern note-taking apps
 - Built with vanilla JavaScript for maximum compatibility
-- Made with ❤️ by [Ahmed Abdelmlak](https://github.com/ahmedabdelmlak)
+- Made by [Ahmed Abdelmlak](https://github.com/ahmedabdelmlak)
 
 ---
 
