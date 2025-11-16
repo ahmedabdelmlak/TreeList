@@ -108,6 +108,7 @@
 - **Independent Code Titles**: Separate `codeTitle` property; double-click to rename without affecting code contents.
 - **Single-Click Toggle**: Click to expand/collapse; outside click collapses all expanded blocks.
 - **Preview Mode**: Collapsed blocks show a short preview for quick scanning.
+- **Shortcut Ctrl+Q**: Instantly convert the focused note to a code block.
 
 ### 📝 Editing Enhancements
 - **Multiline Notes**: Notes and code blocks use auto-growing textareas.

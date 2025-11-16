@@ -10,6 +10,7 @@ class SuperListDesktop {
         this.isSearchActive = false;
         this.selectedSuggestionIndex = -1;
         this.isDarkMode = false;
+        this.lastFocusedNoteId = null; // Track last focused note for shortcuts
         
         // Initialize utility classes if available
         if (typeof PerformanceMonitor !== 'undefined') {
@@ -28,6 +29,8 @@ class SuperListDesktop {
 
     init() {
         this.bindEvents();
+        // Restore file name metadata (custom file name and last saved file) before first status update
+        this.restoreFileMeta();
         this.render();
         this.updateStatus();
         this.startAutoSave();
@@ -115,7 +118,8 @@ class SuperListDesktop {
         // Keyboard shortcuts
         document.addEventListener('keydown', (e) => {
             if (e.ctrlKey || e.metaKey) {
-                switch(e.key) {
+                const key = e.key.toLowerCase();
+                switch(key) {
                     case 'n':
                         e.preventDefault();
                         this.newFile();
@@ -136,16 +140,28 @@ class SuperListDesktop {
                         e.preventDefault();
                         document.getElementById('searchInput').focus();
                         break;
+                    case 'q':
+                        e.preventDefault();
+                        // Ctrl+Q (with or without Shift) converts the currently focused note to a code block
+                        this.convertFocusedNoteToCodeBlock();
+                        break;
+                    case 'enter':
+                        e.preventDefault();
+                        this.addNote(this.lastFocusedNoteId || null);
+                        break;
+                    case 'delete':
+                        e.preventDefault();
+                        this.deleteFocusedNote();
+                        break;
                 }
             }
-            
-            // Focus mode toggle
+
+            // Focus mode toggle (outside ctrl/meta group)
             if (e.key === 'F11') {
                 e.preventDefault();
                 this.toggleFocusMode();
             }
-            
-            // Additional shortcuts
+            // Alt-based view shortcuts
             if (e.altKey) {
                 switch(e.key) {
                     case 'e':
@@ -161,6 +177,15 @@ class SuperListDesktop {
                         this.toggleDarkMode();
                         break;
                 }
+            }
+        });
+
+        // Track focus on note textareas and code block textareas
+        document.addEventListener('focusin', (e) => {
+            const noteContainer = e.target.closest('.note-item');
+            if (noteContainer) {
+                const id = parseInt(noteContainer.getAttribute('data-id'), 10);
+                if (!isNaN(id)) this.lastFocusedNoteId = id;
             }
         });
 
@@ -910,6 +935,58 @@ Storage: Browser localStorage
         }
     }
 
+    // Convert currently focused note (if any) to a code block (used by Ctrl+Q shortcut)
+    convertFocusedNoteToCodeBlock() {
+        let id = null;
+        const active = document.activeElement;
+        if (active) {
+            const container = active.closest('.note-item');
+            if (container) {
+                id = parseInt(container.getAttribute('data-id'), 10);
+            }
+        }
+        // Fallback to lastFocusedNoteId if activeElement not inside a note
+        if (!id && this.lastFocusedNoteId) {
+            id = this.lastFocusedNoteId;
+        }
+        if (!id) {
+            this.showNotification('Select or focus a note first', 'info');
+            return;
+        }
+        if (isNaN(id)) return;
+        const note = this.findNoteById(id);
+        if (!note) return;
+        if (note.isCodeBlock) {
+            // Already a code block; just ensure expanded and focused
+            if (!note.isCodeExpanded) this.expandCodeBlock(id);
+            setTimeout(() => {
+                const textarea = document.querySelector(`[data-id="${id}"] .code-block-textarea`);
+                if (textarea) textarea.focus();
+            }, 50);
+            this.showNotification('Already a code block', 'info');
+            return;
+        }
+        note.isCodeBlock = true;
+        note.isCodeExpanded = true;
+        if (!note.codeTitle) note.codeTitle = 'Code Block';
+        this.markUnsaved();
+        this.render();
+        setTimeout(() => {
+            const textarea = document.querySelector(`[data-id="${id}"] .code-block-textarea`);
+            if (textarea) textarea.focus();
+        }, 60);
+        this.showNotification('Converted to code block (Ctrl+Q)', 'success');
+    }
+
+    // Delete the currently focused note using tracked focus id
+    deleteFocusedNote() {
+        if (!this.lastFocusedNoteId) {
+            this.showNotification('No focused note to delete', 'info');
+            return;
+        }
+        this.deleteNote(this.lastFocusedNoteId);
+    }
+
     expandCodeBlock(id) {
         const note = this.findNoteById(id);
         if (!note || !note.isCodeBlock) return;
@@ -1275,11 +1352,30 @@ Storage: Browser localStorage
                         <div class="style-group">
                             <label for="textColor">Text Color:</label>
                             <input type="color" id="textColor" value="${this.colorToHex(currentStyle.color)}" onchange="app.updateStylePreview()">
+                            <div class="palette-label">Suggested Text</div>
+                            <div class="color-palette" id="textColorPalette">
+                                ${this.buildColorSwatches('text', [
+                                    '#222222','#444444','#555555','#666666','#0077aa','#005f73','#6f42c1','#8b5cf6','#c026d3','#e11d48'
+                                ])}
+                            </div>
                         </div>
 
                         <div class="style-group">
                             <label for="backgroundColor">Background:</label>
                             <input type="color" id="backgroundColor" value="${this.colorToHex(currentStyle.backgroundColor)}" onchange="app.updateStylePreview()">
+                            <div class="palette-label">Suggested Background</div>
+                            <div class="color-palette" id="bgColorPalette">
+                                ${(() => {
+                                    const lightSet = [
+                                        '#ffffff','#f8fafc','#f1f5f9','#eef2ff','#fdf2fb','#fff7ed','#fefce8','#e0f2fe','#e6fffa','#f0fdf4'
+                                    ];
+                                    const darkSet = [
+                                        '#1e1e2e','#242933','#1f2937','#27364a','#2d3748','#334155','#374151','#312e81','#3b4252','#422b3a','#2b3a42','#2a3b2e'
+                                    ];
+                                    const palette = document.body.classList.contains('dark-mode') ? darkSet : lightSet;
+                                    return app.buildColorSwatches('background', palette);
+                                })()}
+                            </div>
                         </div>
 
                         <div class="style-group">
@@ -1311,6 +1407,36 @@ Storage: Browser localStorage
         
         document.body.appendChild(overlay);
         setTimeout(() => overlay.classList.add('show'), 10);
+    }
+
+    buildColorSwatches(type, colors) {
+        return colors.map(c => `<div class="color-swatch" style="background:${c}" onclick="app.selectSuggestedColor('${type}','${c}')" title="${c}"></div>`).join('');
+    }
+
+    selectSuggestedColor(type, color) {
+        if (type === 'text') {
+            const input = document.getElementById('textColor');
+            if (input) input.value = color;
+            this.updateStylePreview();
+            this.markSelectedSwatch('textColorPalette', color);
+        } else if (type === 'background') {
+            const input = document.getElementById('backgroundColor');
+            if (input) input.value = color;
+            this.updateStylePreview();
+            this.markSelectedSwatch('bgColorPalette', color);
+        }
+    }
+
+    markSelectedSwatch(paletteId, color) {
+        const palette = document.getElementById(paletteId);
+        if (!palette) return;
+        palette.querySelectorAll('.color-swatch').forEach(el => {
+            if (el.style.background.toLowerCase() === color.toLowerCase()) {
+                el.classList.add('selected');
+            } else {
+                el.classList.remove('selected');
+            }
+        });
     }
 
     updateStylePreview() {
@@ -1552,6 +1678,8 @@ Storage: Browser localStorage
         // Display custom file name if set, otherwise current file or default
         const displayName = this.customFileName || this.currentFile || 'Untitled Document';
         currentFile.textContent = displayName.replace('.json', '');
+        // Persist file metadata so it survives tab closes
+        this.persistFileMeta();
 
         const totalNotes = this.countNotes(this.notes);
         noteCount.textContent = `${totalNotes} note${totalNotes !== 1 ? 's' : ''}`;
@@ -1560,6 +1688,36 @@ Storage: Browser localStorage
         const totalWords = this.countWords(this.notes);
         if (wordCount) {
             wordCount.textContent = `${totalWords} word${totalWords !== 1 ? 's' : ''}`;
+        }
+    }
+
+    // Persist currentFile and customFileName to localStorage
+    persistFileMeta() {
+        try {
+            if (this.customFileName && this.customFileName.trim() !== '') {
+                localStorage.setItem('super-list-custom-file-name', this.customFileName);
+            } else {
+                localStorage.removeItem('super-list-custom-file-name');
+            }
+            if (this.currentFile && this.currentFile.trim() !== '') {
+                localStorage.setItem('super-list-current-file-name', this.currentFile);
+            } else {
+                localStorage.removeItem('super-list-current-file-name');
+            }
+        } catch (e) {
+            console.warn('Could not persist file metadata', e);
+        }
+    }
+
+    // Restore file name metadata on startup
+    restoreFileMeta() {
+        try {
+            const storedCustom = localStorage.getItem('super-list-custom-file-name');
+            const storedCurrent = localStorage.getItem('super-list-current-file-name');
+            if (storedCustom) this.customFileName = storedCustom;
+            if (storedCurrent) this.currentFile = storedCurrent;
+        } catch (e) {
+            console.warn('Could not restore file metadata', e);
         }
     }
 
@@ -1664,7 +1822,7 @@ Storage: Browser localStorage
             if (note.isCodeExpanded) {
                 const rows = Math.min(Math.max(rawLines.length, 4), 40);
                 inputElement = `
-                <div class="code-block-container expanded" onclick="app.toggleCodeBlockSize(${note.id}, event)">
+                <div class="code-block-container expanded" style="${noteStyle}" onclick="app.toggleCodeBlockSize(${note.id}, event)">
                     <div class="code-block-title" ondblclick="app.editCodeBlockTitle(${note.id}); event.stopPropagation();" title="Double-click to rename">${escapedTitle} <span class="code-block-hint">(single click toggles • double click renames)</span></div>
                     <textarea class="code-block-textarea" rows="${rows}" 
                         onblur="app.updateNoteText(${note.id}, this.value)"
@@ -1674,7 +1832,7 @@ Storage: Browser localStorage
                 </div>`;
             } else {
                 inputElement = `
-                <div class="code-block-container collapsed" onclick="app.toggleCodeBlockSize(${note.id}, event)">
+                <div class="code-block-container collapsed" style="${noteStyle}" onclick="app.toggleCodeBlockSize(${note.id}, event)">
                     <div class="code-block-title" ondblclick="app.editCodeBlockTitle(${note.id}); event.stopPropagation();" title="Double-click to rename">${escapedTitle}</div>
                     <pre class="code-block-preview">${escapedPreview}</pre>
                 </div>`;
@@ -1697,7 +1855,7 @@ Storage: Browser localStorage
 
         return `
             <div class="note-item ${note.collapsed ? 'collapsed' : ''} ${highlightClass} ${codeBlockClass}" data-id="${note.id}">
-                <div class="note-header">
+                <div class="note-header" style="${noteStyle}">
                     <button class="toggle-btn" onclick="app.toggleCollapse(${note.id})" ${!hasChildren ? 'style="visibility: hidden;"' : ''}>
                         ${toggleIcon}
                     </button>
@@ -1981,150 +2139,65 @@ Storage: Browser localStorage
     showShortcuts() {
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
-        overlay.innerHTML = `
-            <div class="modal-dialog shortcuts-dialog">
-                <div class="modal-header">
-                    <h3>⌨️ Keyboard Shortcuts</h3>
-                    <button class="modal-close" onclick="app.closeShortcutsDialog()">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div class="shortcuts-grid">
-                        <div class="shortcuts-section">
-                            <h4>📁 File Operations</h4>
-                            <div class="shortcut-item">
-                                <kbd>Ctrl</kbd> + <kbd>N</kbd>
-                                <span>New File</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Ctrl</kbd> + <kbd>O</kbd>
-                                <span>Open File</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Ctrl</kbd> + <kbd>S</kbd>
-                                <span>Save File</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>
-                                <span>Save As</span>
-                            </div>
-                        </div>
-
-                        <div class="shortcuts-section">
-                            <h4>📝 Note Editing</h4>
-                            <div class="shortcut-item">
-                                <kbd>Enter</kbd>
-                                <span>Add Child Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Tab</kbd>
-                                <span>Indent Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Shift</kbd> + <kbd>Tab</kbd>
-                                <span>Outdent Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Click</kbd> <span class="shortcut-desc">file name</span>
-                                <span>Rename Document</span>
-                            </div>
-                        </div>
-
-                        <div class="shortcuts-section">
-                            <h4>🔍 Search & Navigation</h4>
-                            <div class="shortcut-item">
-                                <kbd>Ctrl</kbd> + <kbd>F</kbd>
-                                <span>Focus Search</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Enter</kbd> <span class="shortcut-desc">in search</span>
-                                <span>Search Notes</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>Escape</kbd> <span class="shortcut-desc">in search</span>
-                                <span>Clear Search</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <kbd>↑</kbd> <kbd>↓</kbd> <span class="shortcut-desc">in search</span>
-                                <span>Navigate Suggestions</span>
-                            </div>
-                        </div>
-
-                        <div class="shortcuts-section">
-                            <h4>🎛️ View Controls</h4>
-                            <div class="shortcut-item">
-                                <kbd>F11</kbd>
-                                <span>Toggle Fullscreen</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">📂 Expand All</span>
-                                <span>Expand All Notes</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">📁 Collapse All</span>
-                                <span>Collapse All Notes</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">🌙 Dark Mode</span>
-                                <span>Toggle Dark/Light Mode</span>
-                            </div>
-                        </div>
-
-                        <div class="shortcuts-section">
-                            <h4>🎨 Note Actions</h4>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">➕</span>
-                                <span>Add Child Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">📦</span>
-                                <span>Move Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">🔤</span>
-                                <span>Sort Children A-Z</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">🎨</span>
-                                <span>Style Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">👁️</span>
-                                <span>Open/Focus Note</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">🗑️</span>
-                                <span>Delete Note</span>
-                            </div>
-                        </div>
-
-                        <div class="shortcuts-section">
-                            <h4>📊 Export & Tools</h4>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">🕸️ Export Graph</span>
-                                <span>Export to Graph Format</span>
-                            </div>
-                            <div class="shortcut-item">
-                                <span class="shortcut-btn">⌨️ Shortcuts</span>
-                                <span>Show This Dialog</span>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="shortcuts-footer">
-                        <p><strong>💡 Tips:</strong></p>
-                        <ul>
-                            <li>Files are saved with custom name + date timestamp</li>
-                            <li>Move saved files to <code>super-list-desktop\\data\\</code> folder</li>
-                            <li>Search supports partial matches and suggestions</li>
-                            <li>Per-note styling includes fonts, colors, and formatting</li>
-                        </ul>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn primary" onclick="app.closeShortcutsDialog()">Got it!</button>
-                </div>
-            </div>
-        `;
+        const shortcutsHtml = [];
+        shortcutsHtml.push('<div class="modal-dialog shortcuts-dialog">');
+        shortcutsHtml.push('<div class="modal-header"><h3>⌨️ Keyboard Shortcuts</h3><button class="modal-close" onclick="app.closeShortcutsDialog()">&times;</button></div>');
+        shortcutsHtml.push('<div class="modal-body"><div class="shortcuts-grid">');
+        // File Operations
+        shortcutsHtml.push('<div class="shortcuts-section"><h4>📁 File Operations</h4>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>N</kbd><span>New File</span></div>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>O</kbd><span>Open File</span></div>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>S</kbd><span>Save File</span></div>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd><span>Save As</span></div>' +
+        '</div>');
+        // Note Editing
+        shortcutsHtml.push('<div class="shortcuts-section"><h4>📝 Note Editing</h4>' +
+            '<div class="shortcut-item"><kbd>Enter</kbd><span>Add Child Note</span></div>' +
+            '<div class="shortcut-item"><kbd>Shift</kbd> + <kbd>Enter</kbd><span>New Line (inside note)</span></div>' +
+            '<div class="shortcut-item"><kbd>Tab</kbd><span>Indent Note</span></div>' +
+            '<div class="shortcut-item"><kbd>Shift</kbd> + <kbd>Tab</kbd><span>Outdent Note</span></div>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>Q</kbd><span>Convert to Code Block</span></div>' +
+            '<div class="shortcut-item"><kbd>Click</kbd> <span class="shortcut-desc">file name</span><span>Rename Document</span></div>' +
+        '</div>');
+        // Search & Navigation
+        shortcutsHtml.push('<div class="shortcuts-section"><h4>🔍 Search & Navigation</h4>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>F</kbd><span>Focus Search</span></div>' +
+            '<div class="shortcut-item"><kbd>Enter</kbd> <span class="shortcut-desc">in search</span><span>Search Notes</span></div>' +
+            '<div class="shortcut-item"><kbd>Escape</kbd> <span class="shortcut-desc">in search</span><span>Clear Search</span></div>' +
+            '<div class="shortcut-item"><kbd>↑</kbd> <kbd>↓</kbd> <span class="shortcut-desc">in search</span><span>Navigate Suggestions</span></div>' +
+        '</div>');
+        // View Controls
+        shortcutsHtml.push('<div class="shortcuts-section"><h4>🎛️ View Controls</h4>' +
+            '<div class="shortcut-item"><kbd>F11</kbd><span>Toggle Fullscreen</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">📂 Expand All</span><span>Expand All Notes</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">📁 Collapse All</span><span>Collapse All Notes</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">🌙 Dark Mode</span><span>Toggle Dark/Light Mode</span></div>' +
+        '</div>');
+        // Note Actions
+        shortcutsHtml.push('<div class="shortcuts-section"><h4>🎨 Note Actions</h4>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">➕</span><span>Add Child Note</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">📦</span><span>Move Note</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">🔤</span><span>Sort Children A-Z</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">🎨</span><span>Style Note</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">👁️</span><span>Open/Focus Note</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">🗑️</span><span>Delete Note</span></div>' +
+        '</div>');
+        // Export & Tools
+        shortcutsHtml.push('<div class="shortcuts-section"><h4>📊 Export & Tools</h4>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">🕸️ Export Graph</span><span>Export to Graph Format</span></div>' +
+            '<div class="shortcut-item"><span class="shortcut-btn">⌨️ Shortcuts</span><span>Show This Dialog</span></div>' +
+        '</div>');
+        shortcutsHtml.push('</div>'); // end shortcuts-grid
+        // Footer
+        shortcutsHtml.push('<div class="shortcuts-footer"><p><strong>💡 Tips:</strong></p><ul>' +
+            '<li>Files are saved with custom name + date timestamp</li>' +
+            '<li>Move saved files to <code>super-list-desktop\\data\\</code> folder</li>' +
+            '<li>Search supports partial matches and suggestions</li>' +
+            '<li>Per-note styling includes fonts, colors, and formatting</li>' +
+        '</ul></div></div>');
+        shortcutsHtml.push('<div class="modal-footer"><button class="btn primary" onclick="app.closeShortcutsDialog()">Got it!</button></div>');
+        shortcutsHtml.push('</div>'); // end modal-dialog
+        overlay.innerHTML = shortcutsHtml.join('');
         
         document.body.appendChild(overlay);
         setTimeout(() => overlay.classList.add('show'), 10);

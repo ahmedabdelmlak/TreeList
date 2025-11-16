@@ -319,6 +319,21 @@ body.dark-mode input.note-content:hover {
     background: #2c2c2c !important;
 }
 
+/* Dark mode overrides for multiline note textarea */
+body.dark-mode .note-textarea {
+    color: #ffffff !important;
+    background: transparent !important;
+}
+body.dark-mode .note-textarea:focus {
+    color: #ffffff !important;
+    background: #1a1a1a !important;
+    box-shadow: 0 0 0 2px #0d6efd;
+}
+body.dark-mode .note-textarea:hover {
+    color: #ffffff !important;
+    background: #2c2c2c !important;
+}
+
 .note-actions {
     display: flex;
     gap: 4px;
@@ -1306,22 +1321,24 @@ body.dark-mode .note-item.highlighted .note-content {
     font-weight: bold;
 }
 
-body.dark-mode .note-content {
-    background: transparent !important;
-    color: #ffffff !important;
+/* Dark mode: apply fallback only if no inline background/color (preserve user styling) */
+body.dark-mode .note-content:not([style*="background"]):not([style*="background-color"]) {
+    background: transparent;
 }
-
-body.dark-mode .note-content:focus {
-    background: #1a1a1a !important;
-    color: #ffffff !important;
-    border-color: #0d6efd;
-    box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+body.dark-mode .note-content:not([style*="color"]) {
+    color: #f0f0f0;
 }
-
-body.dark-mode .note-content:hover {
-    background: #2c2c2c !important;
-    color: #ffffff !important;
-    border-color: #0d6efd;
+body.dark-mode .note-content:focus:not([style*="background"]):not([style*="background-color"]) {
+    background: #1a1a1a;
+}
+body.dark-mode .note-content:focus:not([style*="color"]) {
+    color: #ffffff;
+}
+body.dark-mode .note-content:hover:not([style*="background"]):not([style*="background-color"]) {
+    background: #2c2c2c;
+}
+body.dark-mode .note-content:hover:not([style*="color"]) {
+    color: #ffffff;
 }
 
 /* Force override any inline styles that might interfere with dark mode */
@@ -1637,12 +1654,19 @@ body.dark-mode .focus-highlight {
 }
 
 /* Ensure all text within notes is readable in dark mode */
+/* Dark mode base text color without overriding inline custom styles */
 body.dark-mode .note-item,
-body.dark-mode .note-item *,
-body.dark-mode .note-header,
-body.dark-mode .note-header * {
-    color: #ffffff !important;
+body.dark-mode .note-header {
+    color: #e2e2e2; /* softer white for readability */
 }
+/* Only apply default text color if user hasn't set a custom inline color */
+body.dark-mode .note-textarea:not([style*="color"]) {
+    color: #f5f5f5;
+}
+body.dark-mode .note-content:not([style*="color"]) {
+    color: #f5f5f5;
+}
+/* Preserve user-defined background styles: do NOT force override with !important */
 
 body.dark-mode .note-content:hover {
     background: #2c2c2c !important;
@@ -1752,3 +1776,43 @@ body.dark-mode .code-block-textarea {
 body.dark-mode .code-block-textarea:focus {
     box-shadow: 0 0 0 2px rgba(139,92,246,0.5);
 }
+
+/* ================= Style Dialog Palettes ================= */
+.style-dialog .color-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+.style-dialog .palette-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .5px;
+    margin-top: 10px;
+    opacity: 0.8;
+}
+.style-dialog .color-swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid rgba(0,0,0,.15);
+    box-shadow: 0 2px 4px rgba(0,0,0,.15);
+    transition: transform .15s ease, box-shadow .15s ease;
+    position: relative;
+}
+.style-dialog .color-swatch:hover {
+    transform: scale(1.08);
+    box-shadow: 0 3px 8px rgba(0,0,0,.25);
+}
+.style-dialog .color-swatch.selected::after {
+    content: '✓';
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    font-size: 14px;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+body.dark-mode .style-dialog .color-swatch { border-color: rgba(255,255,255,.25); }
+body.dark-mode .style-dialog .color-swatch.selected::after { color: #fff; }

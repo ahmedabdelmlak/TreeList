@@ -13,9 +13,11 @@
 - `Ctrl+O` - Open file  
 - `Ctrl+S` - Save file
 - `Ctrl+F` - Search
+ - `Ctrl+Q` - Convert focused note to code block
 - `F11` - Focus mode
 - `Tab` - Navigate notes
 - `Ctrl+Enter` - Add note
+- `Shift+Enter` - New line inside note
 - `Alt+E/C` - Expand/Collapse all
 
 ### Features Overview

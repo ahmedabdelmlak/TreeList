@@ -49,12 +49,15 @@
   - `Ctrl+S`: Save file
   - `Ctrl+Shift+S`: Save As
   - `Ctrl+F`: Focus search
+  - `Ctrl+Q`: Convert focused note to code block
+  - `Ctrl+Q`: Convert focused note to code block
 - **Navigation**:
   - `F11`: Toggle focus mode
   - `Tab/Shift+Tab`: Navigate between notes
   - `↑/↓`: Move between notes
   - `Ctrl+Enter`: Add new note
   - `Ctrl+Delete`: Delete current note
+  - `Shift+Enter`: New line inside a note
 - **View**:
   - `Alt+E`: Expand all notes
   - `Alt+C`: Collapse all notes
