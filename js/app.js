@@ -1683,9 +1683,11 @@ Storage: Browser localStorage
         const resultCount = matches.length;
         this.showNotification(`Found ${resultCount} result${resultCount !== 1 ? 's' : ''} for "${searchTerm}"`);
 
-        // Scroll to the first match for convenience
+        // Scroll to the first match and visually emphasize it
         if (matches.length > 0) {
-            this.scrollToNote(matches[0]);
+            const firstId = matches[0];
+            this.scrollToNote(firstId);
+            this.applyFocusHighlight(firstId);
         }
     }
 
@@ -2191,12 +2193,14 @@ Storage: Browser localStorage
     expandParentsRecursive(notes, targetId) {
         for (let note of notes) {
             if (note.id === targetId) {
+                // When we reach the target, ensure it itself is not collapsed
+                note.collapsed = false;
                 return true; // Found the target
             }
             
             // Check if target is in children
             if (this.expandParentsRecursive(note.children, targetId)) {
-                note.collapsed = false; // Expand this parent
+                note.collapsed = false; // Expand this parent so its children (sub notes) are visible
                 return true;
             }
         }
@@ -2211,6 +2215,12 @@ Storage: Browser localStorage
                     behavior: 'smooth', 
                     block: 'center' 
                 });
+
+                // If this note is a code block, ensure it is expanded
+                const note = this.findNoteById(id);
+                if (note && note.isCodeBlock && !note.isCodeExpanded) {
+                    this.expandCodeBlock(id);
+                }
             }
         }, 200);
     }
@@ -2334,7 +2344,7 @@ Storage: Browser localStorage
         suggestionsContainer.innerHTML = suggestions
             .slice(0, 5) // Show max 5 suggestions
             .map((suggestion, index) => `
-                <div class="suggestion-item" data-index="${index}" onclick="app.selectSuggestion('${suggestion.text.replace(/'/g, "\\'")}')">
+                <div class="suggestion-item" data-index="${index}" onclick="app.selectSuggestionById(${suggestion.id})">
                     <span class="suggestion-text">${this.highlightMatch(suggestion.text, searchTerm)}</span>
                     <span class="suggestion-path">${suggestion.path}</span>
                 </div>
@@ -2408,14 +2418,34 @@ Storage: Browser localStorage
         suggestions[this.selectedSuggestionIndex].classList.add('selected');
         
         // Update search input with selected suggestion
-        const selectedText = suggestions[this.selectedSuggestionIndex].querySelector('.suggestion-text').textContent;
-        document.getElementById('searchInput').value = selectedText;
+        const selectedIdAttr = suggestions[this.selectedSuggestionIndex].getAttribute('onclick') || '';
+        const match = selectedIdAttr.match(/selectSuggestionById\((\d+)\)/);
+        if (match) {
+            const id = parseInt(match[1], 10);
+            this.selectSuggestionById(id);
+        }
     }
 
     selectSuggestion(suggestionText) {
         document.getElementById('searchInput').value = suggestionText;
         this.hideSuggestions();
         this.performSearch();
+    }
+
+    // New helper: select a suggestion by its note ID and navigate
+    selectSuggestionById(noteId) {
+        this.hideSuggestions();
+
+        // Ensure the note and its parents are expanded in the main tree
+        this.expandNoteAndParents(noteId);
+
+        // Re-render so expanded state is visible
+        this.render();
+        // Scroll to the note and apply focus highlight + yellow border
+        this.scrollToNote(noteId);
+        this.applyFocusHighlight(noteId);
+        const el = document.querySelector(`[data-id="${noteId}"]`);
+        if (el) el.classList.add('search-hit');
     }
 
     showShortcuts() {
