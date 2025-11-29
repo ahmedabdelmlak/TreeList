@@ -7,10 +7,13 @@ class SuperListDesktop {
         this.hasUnsavedChanges = false;
         this.autoSaveInterval = null;
         this.searchResults = null;
-        this.isSearchActive = false;
+        this.isSearchActive = false; // now only used for minor UI state
         this.selectedSuggestionIndex = -1;
         this.isDarkMode = false;
         this.lastFocusedNoteId = null; // Track last focused note for shortcuts
+        this.autoFocusMode = false; // Auto focus/highlight on note focus
+        this.dragSourceId = null;
+        this.dragParentId = null;
         
         // Initialize utility classes if available
         if (typeof PerformanceMonitor !== 'undefined') {
@@ -41,6 +44,9 @@ class SuperListDesktop {
         // Initialize dark mode from localStorage
         this.initDarkMode();
 
+        // Initialize auto focus mode from localStorage
+        this.initAutoFocusMode();
+
         // Show welcome tip after a short delay
         setTimeout(() => {
             this.showWelcomeTip();
@@ -52,11 +58,8 @@ class SuperListDesktop {
         document.getElementById('newBtn').addEventListener('click', () => this.newFile());
         document.getElementById('openBtn').addEventListener('click', () => this.openFile());
         document.getElementById('saveBtn').addEventListener('click', () => this.saveFile());
-        document.getElementById('saveAsBtn').addEventListener('click', () => this.saveAsFile());
+        // Removed Save As direct button; move under Other menu
         document.getElementById('saveLocalBtn').addEventListener('click', () => this.saveToLocalStorage());
-        document.getElementById('exportGraphBtn').addEventListener('click', () => this.exportToGraph());
-        document.getElementById('exportMarkdownBtn').addEventListener('click', () => this.exportToMarkdown());
-        document.getElementById('exportTxtBtn').addEventListener('click', () => this.exportToText());
 
         // File name editing
         document.getElementById('currentFile').addEventListener('click', () => this.editFileName());
@@ -64,15 +67,39 @@ class SuperListDesktop {
         // Note operations
         document.getElementById('addRootBtn').addEventListener('click', () => this.addNote());
 
-        // Expand/Collapse all buttons
-        document.getElementById('expandAllBtn').addEventListener('click', () => this.expandAll());
-        document.getElementById('collapseAllBtn').addEventListener('click', () => this.collapseAll());
+        // Expand/Collapse all toggle button
+        const expandToggleBtn = document.getElementById('expandToggleBtn');
+        if (expandToggleBtn) {
+            expandToggleBtn.addEventListener('click', () => this.toggleExpandAll());
+        }
 
         // Dark mode button
         document.getElementById('darkModeBtn').addEventListener('click', () => this.toggleDarkMode());
 
-        // Shortcuts button
-        document.getElementById('shortcutsBtn').addEventListener('click', () => this.showShortcuts());
+        // Auto focus mode toggle (if present in UI)
+        const autoFocusBtn = document.getElementById('autoFocusModeBtn');
+        if (autoFocusBtn) {
+            autoFocusBtn.addEventListener('click', () => this.toggleAutoFocusMode());
+        }
+
+        // Other menu and items
+        const otherBtn = document.getElementById('otherMenuBtn');
+        const otherMenu = document.getElementById('otherMenu');
+        if (otherBtn && otherMenu) {
+            otherBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                otherMenu.classList.toggle('show');
+            });
+            const attach = (id, handler) => {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('click', (ev) => { ev.stopPropagation(); otherMenu.classList.remove('show'); handler(); });
+            };
+            attach('otherSaveAs', () => this.saveAsFile());
+            attach('otherExportGraph', () => this.exportToGraph());
+            attach('otherExportMarkdown', () => this.exportToMarkdown());
+            attach('otherExportText', () => this.exportToText());
+            attach('otherShortcuts', () => this.showShortcuts());
+        }
 
         // Focus mode toggle
         document.getElementById('focusModeBtn').addEventListener('click', () => this.toggleFocusMode());
@@ -138,7 +165,23 @@ class SuperListDesktop {
                         break;
                     case 'f':
                         e.preventDefault();
-                        document.getElementById('searchInput').focus();
+                        // Toggle focus mode with Ctrl+F:
+                        // - If a note is currently focused, clear focus mode.
+                        // - If no note is focused, open/focus the last focused note (if any),
+                        //   otherwise fall back to putting cursor in search.
+                        const hasFocusHighlight = document.querySelector('.note-item.focus-highlight') !== null;
+                        if (hasFocusHighlight) {
+                            // Turn OFF focus mode
+                            document.querySelectorAll('.note-item.focus-highlight').forEach(el => {
+                                el.classList.remove('focus-highlight');
+                            });
+                            this.lastFocusedNoteId = null;
+                        } else if (this.lastFocusedNoteId) {
+                            this.openNote(this.lastFocusedNoteId);
+                        } else {
+                            const searchInput = document.getElementById('searchInput');
+                            if (searchInput) searchInput.focus();
+                        }
                         break;
                     case 'q':
                         e.preventDefault();
@@ -185,7 +228,14 @@ class SuperListDesktop {
             const noteContainer = e.target.closest('.note-item');
             if (noteContainer) {
                 const id = parseInt(noteContainer.getAttribute('data-id'), 10);
-                if (!isNaN(id)) this.lastFocusedNoteId = id;
+                if (!isNaN(id)) {
+                    this.lastFocusedNoteId = id;
+
+                    // Only auto-move focus highlight when Auto Focus Mode is enabled
+                    if (this.autoFocusMode) {
+                        this.applyFocusHighlight(id);
+                    }
+                }
             }
         });
 
@@ -207,8 +257,26 @@ class SuperListDesktop {
             if (!insideAnyCodeBlock) {
                 this.collapseAllExpandedCodeBlocks(null);
             }
+            
+            // If click is completely outside any note item, exit focus mode
+            const insideAnyNote = e.target.closest('.note-item');
+            if (!insideAnyNote) {
+                document.querySelectorAll('.note-item.focus-highlight').forEach(el => {
+                    el.classList.remove('focus-highlight');
+                });
+                this.lastFocusedNoteId = null;
+            }
+            // Close Other menu if open and click outside
+            const menu = document.getElementById('otherMenu');
+            const btn = document.getElementById('otherMenuBtn');
+            if (menu && btn) {
+                const clickedInsideMenu = e.target.closest('#otherMenu') || e.target.closest('#otherMenuBtn');
+                if (!clickedInsideMenu) menu.classList.remove('show');
+            }
         });
     }
+
+    
 
     newFile() {
         // Always confirm if there are notes (saved or unsaved)
@@ -1583,44 +1651,109 @@ Storage: Browser localStorage
         const searchTerm = document.getElementById('searchInput').value.toLowerCase().trim();
         if (!searchTerm) return;
 
-        this.searchResults = this.searchNotes(this.notes, searchTerm);
-        this.isSearchActive = true;
+        // Clear any previous search highlight
+        this.clearSearchHighlights();
+
+        // Find all matching notes in the existing tree (no separate result view)
+        const matches = [];
+        const collectMatches = (notes) => {
+            notes.forEach(note => {
+                if ((note.text || '').toLowerCase().includes(searchTerm)) {
+                    matches.push(note.id);
+                    // Ensure this note and its parents are expanded so context is visible
+                    this.expandNoteAndParents(note.id);
+                }
+                if (note.children && note.children.length) collectMatches(note.children);
+            });
+        };
+        collectMatches(this.notes);
+
+        // Re-render to make sure expansion changes are applied
         this.render();
-        
-        // Show clear button
+
+        // Apply CSS highlighting to matched notes in the main view
+        matches.forEach(id => {
+            const el = document.querySelector(`[data-id="${id}"]`);
+            if (el) el.classList.add('search-hit');
+        });
+
+        this.isSearchActive = true;
         document.getElementById('clearSearchBtn').style.display = 'inline-block';
-        
-        // Show search results count
-        const resultCount = this.countSearchResults(this.searchResults);
+
+        const resultCount = matches.length;
         this.showNotification(`Found ${resultCount} result${resultCount !== 1 ? 's' : ''} for "${searchTerm}"`);
+
+        // Scroll to the first match for convenience
+        if (matches.length > 0) {
+            this.scrollToNote(matches[0]);
+        }
     }
 
     clearSearch() {
         document.getElementById('searchInput').value = '';
         document.getElementById('clearSearchBtn').style.display = 'none';
-        this.searchResults = null;
         this.isSearchActive = false;
+        this.clearSearchHighlights();
         this.render();
         this.showNotification('Search cleared');
     }
 
+    clearSearchHighlights() {
+        document.querySelectorAll('.note-item.search-hit').forEach(el => {
+            el.classList.remove('search-hit');
+        });
+    }
+
     searchNotes(notes, searchTerm) {
         const results = [];
-        
+
         notes.forEach(note => {
-            const noteMatches = note.text.toLowerCase().includes(searchTerm);
-            const childResults = this.searchNotes(note.children, searchTerm);
-            
+            const noteMatches = (note.text || '').toLowerCase().includes(searchTerm);
+            const childResults = this.searchNotes(note.children || [], searchTerm);
+
             if (noteMatches || childResults.length > 0) {
+                // When a note matches, keep its full subtree so the user
+                // can expand and see all subnotes, not only the ones that match.
+                // We still mark which children matched for highlighting.
+
+                // Build a lookup of ids that appear in childResults (matched branch)
+                const matchedIds = new Set();
+                const collectMatchedIds = (nodes) => {
+                    nodes.forEach(n => {
+                        matchedIds.add(n.id);
+                        if (n.children && n.children.length) collectMatchedIds(n.children);
+                    });
+                };
+                collectMatchedIds(childResults);
+
+                // Clone original children but propagate `highlighted` flag
+                const cloneWithHighlight = (children) => {
+                    return (children || []).map(c => {
+                        const cloned = {
+                            ...c,
+                            highlighted: matchedIds.has(c.id) || ((c.text || '').toLowerCase().includes(searchTerm)),
+                            collapsed: false
+                        };
+                        if (c.children && c.children.length) {
+                            cloned.children = cloneWithHighlight(c.children);
+                        }
+                        return cloned;
+                    });
+                };
+
+                const childrenForResult = noteMatches
+                    ? cloneWithHighlight(note.children)
+                    : childResults;
+
                 results.push({
                     ...note,
-                    children: childResults,
+                    children: childrenForResult,
                     highlighted: noteMatches,
                     collapsed: false // Always expand notes that contain search results
                 });
             }
         });
-        
+
         return results;
     }
 
@@ -1752,7 +1885,7 @@ Storage: Browser localStorage
         // Start performance monitoring if available
         const timer = this.performanceMonitor ? this.performanceMonitor.startTiming('renderTime') : null;
 
-        const notesToRender = this.isSearchActive ? this.searchResults : this.notes;
+        const notesToRender = this.notes;
         console.log('Rendering', notesToRender.length, 'notes');
 
         if (notesToRender.length === 0) {
@@ -1793,11 +1926,11 @@ Storage: Browser localStorage
         }
     }
 
-    renderNotes(notes) {
-        return notes.map(note => this.renderNote(note)).join('');
+    renderNotes(notes, level = 0) {
+        return notes.map((note, index) => this.renderNote(note, level, index)).join('');
     }
 
-    renderNote(note) {
+    renderNote(note, level = 0, index = 0) {
         const hasChildren = note.children.length > 0;
         const toggleIcon = hasChildren ? (note.collapsed ? '▶️' : '🔽') : '📄';
         const highlightClass = note.highlighted ? 'highlighted' : '';
@@ -1827,7 +1960,6 @@ Storage: Browser localStorage
                     <textarea class="code-block-textarea" rows="${rows}" 
                         onblur="app.updateNoteText(${note.id}, this.value)"
                         onkeydown="app.handleCodeBlockKeyDown(event, ${note.id})"
-                        oninput="app.autoGrowCodeBlock(${note.id}, this)"
                         placeholder="// Enter your code here...">${escapedText}</textarea>
                 </div>`;
             } else {
@@ -1845,7 +1977,6 @@ Storage: Browser localStorage
                    style="${noteStyle}"
                    onblur="app.updateNoteText(${note.id}, this.value)"
                    onkeydown="app.handleKeyDown(event, ${note.id})"
-                   oninput="app.autoGrowNote(${note.id}, this)"
                    placeholder="Enter note...">${escapedText}</textarea>`;
         }
 
@@ -1853,12 +1984,19 @@ Storage: Browser localStorage
         const codeToggleTitle = note.isCodeBlock ? 'Convert to regular text' : 'Convert to code block';
         const codeToggleIcon = note.isCodeBlock ? '📝' : '💻';
 
+                // Build left indicator: arrow button if has children; otherwise image badge for sub-notes (level>0)
+            const leftIndicator = hasChildren
+                ? `<button class="toggle-btn" onclick="app.toggleCollapse(${note.id})">${toggleIcon}</button>`
+                : (level > 0
+                ? `<span class="image-badge" aria-hidden="true" title="Drag to reorder" draggable="true"
+                     ondragstart="app.handleDragStart(event, ${note.id})">🔹</span>`
+                : `<span class="left-spacer"></span>`);
+
         return `
-            <div class="note-item ${note.collapsed ? 'collapsed' : ''} ${highlightClass} ${codeBlockClass}" data-id="${note.id}">
+            <div class="note-item ${note.collapsed ? 'collapsed' : ''} ${highlightClass} ${codeBlockClass}" data-id="${note.id}"
+                 ondragover="app.handleDragOver(event, ${note.id})" ondrop="app.handleDrop(event, ${note.id})">
                 <div class="note-header" style="${noteStyle}">
-                    <button class="toggle-btn" onclick="app.toggleCollapse(${note.id})" ${!hasChildren ? 'style="visibility: hidden;"' : ''}>
-                        ${toggleIcon}
-                    </button>
+                    ${leftIndicator}
                     ${inputElement}
                     <div class="note-actions">
                         <button class="action-btn" onclick="app.addNote(${note.id})" title="Add child">➕</button>
@@ -1872,12 +2010,87 @@ Storage: Browser localStorage
                 </div>
                 ${hasChildren && !note.collapsed ? `
                     <div class="note-children">
-                        ${this.renderNotes(note.children)}
+                        ${this.renderNotes(note.children, level + 1)}
                     </div>
                 ` : ''}
             </div>
         `;
     }
+
+    handleDragStart(event, noteId) {
+        const note = this.findNoteById(noteId);
+        if (!note) return;
+        this.dragSourceId = noteId;
+        this.dragParentId = note.parentId || null;
+        event.dataTransfer.effectAllowed = 'move';
+        // Provide minimal data to satisfy some browsers
+        event.dataTransfer.setData('text/plain', String(noteId));
+    }
+
+    handleDragOver(event, targetNoteId) {
+        if (this.dragSourceId === null) return;
+        // Prevent default to allow drop
+        event.preventDefault();
+        const target = this.findNoteById(targetNoteId);
+        if (!target) return;
+        // Only allow reordering among siblings (same parent)
+        const sameParent = (target.parentId || null) === this.dragParentId;
+        const el = document.querySelector(`[data-id='${targetNoteId}']`);
+        if (el) {
+            if (sameParent) {
+                el.classList.add('drag-over');
+            } else {
+                el.classList.remove('drag-over');
+            }
+        }
+    }
+
+    handleDrop(event, targetNoteId) {
+        if (this.dragSourceId === null) return;
+        event.preventDefault();
+        const sourceId = this.dragSourceId;
+        const sourceNote = this.findNoteById(sourceId);
+        const targetNote = this.findNoteById(targetNoteId);
+        if (!sourceNote || !targetNote || sourceId === targetNoteId) {
+            this.clearDragVisuals();
+            this.dragSourceId = null;
+            return;
+        }
+        // Only reorder within same parent
+        if ((sourceNote.parentId || null) !== (targetNote.parentId || null)) {
+            this.clearDragVisuals();
+            this.dragSourceId = null;
+            return;
+        }
+        const parentId = sourceNote.parentId || null;
+        const siblings = parentId === null ? this.notes : this.findNoteById(parentId).children;
+        // Remove source
+        const srcIndex = siblings.findIndex(n => n.id === sourceId);
+        const [removed] = siblings.splice(srcIndex, 1);
+        // Find target index after removal adjustment
+        let tgtIndex = siblings.findIndex(n => n.id === targetNoteId);
+        // Decide before/after based on cursor position
+        const targetEl = document.querySelector(`[data-id='${targetNoteId}']`);
+        if (targetEl) {
+            const rect = targetEl.getBoundingClientRect();
+            const midpoint = rect.top + rect.height / 2;
+            const after = event.clientY > midpoint;
+            tgtIndex = after ? tgtIndex + 1 : tgtIndex;
+        }
+        // Insert at new position
+        siblings.splice(tgtIndex, 0, removed);
+        this.dragSourceId = null;
+        this.dragParentId = null;
+        this.clearDragVisuals();
+        this.markUnsaved();
+        this.render();
+    }
+
+    clearDragVisuals() {
+        document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+    }
+
+    
 
     handleKeyDown(event, noteId) {
         if (event.key === 'Enter') {
@@ -1894,14 +2107,29 @@ Storage: Browser localStorage
     focusNote(id) {
         setTimeout(() => {
             const input = document.querySelector(`[data-id="${id}"] .note-content`);
-            if (input) {
-                input.focus();
-                // Removed input.select() so clicking doesn't select all text
-            }
+            if (!input) return;
+
+            // Always move keyboard focus, but only update visual focus
+            // highlight via the shared helper (respects autoFocusMode).
+            this.applyFocusHighlight(id);
+
+            input.focus();
         }, 100);
     }
 
     openNote(id) {
+        // Toggle focus mode for a specific note when using the per-note button.
+        const isAlreadyFocused = document.querySelector(`[data-id="${id}"]`)?.classList.contains('focus-highlight');
+
+        if (isAlreadyFocused) {
+            // Turn OFF focus mode when clicking again on the same note
+            document.querySelectorAll('.note-item.focus-highlight').forEach(el => {
+                el.classList.remove('focus-highlight');
+            });
+            this.lastFocusedNoteId = null;
+            return;
+        }
+
         // If we're in search mode, automatically clear search to show context
         if (this.isSearchActive) {
             this.clearSearch();
@@ -1910,11 +2138,45 @@ Storage: Browser localStorage
         // Ensure the note and its parents are expanded
         this.expandNoteAndParents(id);
         
-        // Focus the note
+        // Remember this note as last focused
+        this.lastFocusedNoteId = id;
+
+        // Focus the note and apply highlight
         this.focusNote(id);
         
         // Scroll to the note
         this.scrollToNote(id);
+    }
+
+    // Apply yellow focus highlight to a note and its direct parent.
+    // This helper centralizes the logic and can be gated by autoFocusMode.
+    applyFocusHighlight(id) {
+        // Remove previous focus highlight from all notes
+        document.querySelectorAll('.note-item.focus-highlight').forEach(el => {
+            el.classList.remove('focus-highlight');
+        });
+
+        // Add highlight to the current note and ONLY its direct parent
+        const noteObj = this.findNoteById(id);
+        const highlightIds = [];
+
+        if (noteObj) {
+            // Always highlight the focused note itself
+            highlightIds.push(noteObj.id);
+
+            // Also highlight ONLY the first parent ("mother" note)
+            if (noteObj.parentId != null) {
+                const parent = this.findNoteById(noteObj.parentId);
+                if (parent) {
+                    highlightIds.push(parent.id);
+                }
+            }
+        }
+
+        highlightIds.forEach(noteId => {
+            const container = document.querySelector(`[data-id="${noteId}"]`);
+            if (container) container.classList.add('focus-highlight');
+        });
     }
 
     expandNoteAndParents(noteId) {
@@ -1949,12 +2211,6 @@ Storage: Browser localStorage
                     behavior: 'smooth', 
                     block: 'center' 
                 });
-                
-                // Add a temporary highlight effect
-                noteElement.classList.add('focus-highlight');
-                setTimeout(() => {
-                    noteElement.classList.remove('focus-highlight');
-                }, 2000);
             }
         }, 200);
     }
@@ -2011,6 +2267,9 @@ Storage: Browser localStorage
         this.markUnsaved();
         this.render();
         this.showNotification('All notes expanded');
+
+        // Update toggle button label/state if present
+        this.updateExpandToggleButton(true);
     }
 
     collapseAll() {
@@ -2024,6 +2283,29 @@ Storage: Browser localStorage
         this.markUnsaved();
         this.render();
         this.showNotification('All notes collapsed');
+
+        // Update toggle button label/state if present
+        this.updateExpandToggleButton(false);
+    }
+
+    toggleExpandAll() {
+        // Determine if most notes are currently collapsed or expanded
+        const anyExpanded = this.notes.some(n => !n.collapsed || (n.children && n.children.some(c => !c.collapsed)));
+        if (anyExpanded) {
+            this.collapseAll();
+        } else {
+            this.expandAll();
+        }
+    }
+
+    updateExpandToggleButton(isExpanded) {
+        const btn = document.getElementById('expandToggleBtn');
+        if (!btn) return;
+        if (isExpanded) {
+            btn.textContent = '📁 Collapse All';
+        } else {
+            btn.textContent = '📂 Expand All';
+        }
     }
 
     setAllNotesCollapsedState(notes, collapsed) {
@@ -2161,7 +2443,7 @@ Storage: Browser localStorage
         '</div>');
         // Search & Navigation
         shortcutsHtml.push('<div class="shortcuts-section"><h4>🔍 Search & Navigation</h4>' +
-            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>F</kbd><span>Focus Search</span></div>' +
+            '<div class="shortcut-item"><kbd>Ctrl</kbd> + <kbd>F</kbd><span>Toggle Note Focus / Focus Search</span></div>' +
             '<div class="shortcut-item"><kbd>Enter</kbd> <span class="shortcut-desc">in search</span><span>Search Notes</span></div>' +
             '<div class="shortcut-item"><kbd>Escape</kbd> <span class="shortcut-desc">in search</span><span>Clear Search</span></div>' +
             '<div class="shortcut-item"><kbd>↑</kbd> <kbd>↓</kbd> <span class="shortcut-desc">in search</span><span>Navigate Suggestions</span></div>' +
@@ -2239,6 +2521,44 @@ Storage: Browser localStorage
         } else {
             darkModeBtn.innerHTML = '🌙 Dark Mode';
             darkModeBtn.classList.remove('active');
+        }
+    }
+
+    // Auto Focus Mode: when enabled, focusing a note automatically moves the
+    // yellow highlight to that note and its direct parent.
+    initAutoFocusMode() {
+        try {
+            const stored = localStorage.getItem('super-list-auto-focus-mode');
+            this.autoFocusMode = stored === 'true';
+        } catch (e) {
+            this.autoFocusMode = false;
+        }
+        this.updateAutoFocusButton();
+    }
+
+    toggleAutoFocusMode() {
+        this.autoFocusMode = !this.autoFocusMode;
+        try {
+            localStorage.setItem('super-list-auto-focus-mode', this.autoFocusMode.toString());
+        } catch (e) {
+            console.warn('Could not persist auto focus mode', e);
+        }
+        this.updateAutoFocusButton();
+        this.showNotification(
+            this.autoFocusMode ? 'Auto Focus Mode enabled' : 'Auto Focus Mode disabled',
+            'info'
+        );
+    }
+
+    updateAutoFocusButton() {
+        const btn = document.getElementById('autoFocusModeBtn');
+        if (!btn) return;
+        if (this.autoFocusMode) {
+            btn.innerHTML = '🎯 Auto Focus: ON';
+            btn.classList.add('active');
+        } else {
+            btn.innerHTML = '🎯 Auto Focus: OFF';
+            btn.classList.remove('active');
         }
     }
 

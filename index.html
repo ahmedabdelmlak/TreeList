@@ -36,21 +36,26 @@
                 <button id="newBtn" class="btn">📄 New</button>
                 <button id="openBtn" class="btn">📁 Open</button>
                 <button id="saveBtn" class="btn">💾 Save</button>
-                <button id="saveAsBtn" class="btn">💾 Save As</button>
+                
                 <button id="saveLocalBtn" class="btn" title="Save to browser storage">💿 Local Save</button>
                 <button id="addRootBtn" class="btn primary">➕ Add Chapter</button>
+                
                 <div class="btn-group">
-                    <button id="exportGraphBtn" class="btn graph-btn">🕸️ Graph</button>
-                    <button id="exportMarkdownBtn" class="btn export-btn">📄 Markdown</button>
-                    <button id="exportTxtBtn" class="btn export-btn">📄 Text</button>
-                </div>
-                <div class="btn-group">
-                    <button id="expandAllBtn" class="btn expand-btn">📂 Expand All</button>
-                    <button id="collapseAllBtn" class="btn collapse-btn">📁 Collapse All</button>
+                    <button id="expandToggleBtn" class="btn expand-btn" title="Toggle expand/collapse all">📂 Expand All</button>
                 </div>
                 <div class="btn-group">
                     <button id="darkModeBtn" class="btn dark-mode-btn">🌙 Dark Mode</button>
-                    <button id="shortcutsBtn" class="btn shortcuts-btn">⌨️ Shortcuts</button>
+                    <button id="autoFocusModeBtn" class="btn" title="Auto Focus Mode on/off">🎯 Auto Focus</button>
+                    <div class="dropdown">
+                        <button id="otherMenuBtn" class="btn">⋯ Other</button>
+                        <div id="otherMenu" class="dropdown-menu">
+                            <button id="otherSaveAs" class="dropdown-item">💾 Save As</button>
+                            <button id="otherExportGraph" class="dropdown-item">🕸️ Export Graph</button>
+                            <button id="otherExportMarkdown" class="dropdown-item">📄 Export Markdown</button>
+                            <button id="otherExportText" class="dropdown-item">📄 Export Text</button>
+                            <button id="otherShortcuts" class="dropdown-item">⌨️ Shortcuts</button>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="search-container">

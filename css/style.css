@@ -98,6 +98,58 @@ header {
     border: 1px solid rgba(0,0,0,0.1);
 }
 
+/* Dropdown menu for Other actions */
+.dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+.dropdown-menu {
+    position: absolute;
+    right: 0;
+    top: 110%;
+    min-width: 220px;
+    background: #ffffff;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+    padding: 6px;
+    display: none;
+    z-index: 1200;
+}
+
+.dropdown-menu.show {
+    display: block;
+}
+
+.dropdown-item {
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    border: none;
+    background: transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.dropdown-item:hover {
+    background: #f3f4f6;
+}
+
+/* Dark mode for dropdown */
+body.dark-mode .dropdown-menu {
+    background: #2c2c2c;
+    border: 1px solid #404040;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+}
+body.dark-mode .dropdown-item {
+    color: #e0e0e0;
+}
+body.dark-mode .dropdown-item:hover {
+    background: #3a3a3a;
+}
+
 .btn-group .btn {
     margin: 0;
     border-radius: 4px;
@@ -231,8 +283,16 @@ main {
 
 .note-item {
     margin-bottom: 8px;
-    border-left: 3px solid #e9ecef;
     transition: all 0.2s;
+}
+
+.note-item.drag-over > .note-header {
+    outline: 2px dashed #0d6efd;
+    background: #eef6ff;
+}
+body.dark-mode .note-item.drag-over > .note-header {
+    outline: 2px dashed #8b5cf6;
+    background: #2a2540;
 }
 
 .note-item.collapsed .note-children {
@@ -263,6 +323,21 @@ main {
     width: 18px;
     text-align: center;
     color: #6c757d;
+}
+.image-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-right: 6px;
+    font-size: 16px;
+    line-height: 1;
+}
+.left-spacer { /* keeps alignment when no badge at root */
+    display: inline-block;
+    width: 20px;
+    margin-right: 6px;
 }
 
 .note-content {
@@ -362,9 +437,44 @@ body.dark-mode .note-textarea:hover {
 
 .note-children {
     margin-left: 25px;
-    border-left: 2px solid #e9ecef;
     padding-left: 12px;
 }
+
+/* Remove connectors entirely: no vertical/horizontal lines */
+
+/* Toggle: hide connectors when connectors are off */
+.connectors-off .note-children {
+    border-left-color: transparent !important;
+}
+.connectors-off .note-item > .note-children::before {
+    border-top-color: transparent !important;
+}
+
+/* Progressive connector thickness by depth (0 = root is thickest) */
+.note-item.depth-0 > .note-children { border-left-width: 5px; }
+.note-item.depth-0 > .note-children::before { border-top-width: 5px; }
+
+.note-item.depth-1 > .note-children { border-left-width: 4px; }
+.note-item.depth-1 > .note-children::before { border-top-width: 4px; }
+
+.note-item.depth-2 > .note-children { border-left-width: 3px; }
+.note-item.depth-2 > .note-children::before { border-top-width: 3px; }
+
+.note-item.depth-3 > .note-children { border-left-width: 2px; }
+.note-item.depth-3 > .note-children::before { border-top-width: 2px; }
+
+.note-item.depth-4 > .note-children { border-left-width: 1px; }
+.note-item.depth-4 > .note-children::before { border-top-width: 1px; }
+
+/* Floor the minimum width for deeper levels */
+.note-item.depth-5 > .note-children,
+.note-item.depth-6 > .note-children,
+.note-item.depth-7 > .note-children { border-left-width: 1px; }
+.note-item.depth-5 > .note-children::before,
+.note-item.depth-6 > .note-children::before,
+.note-item.depth-7 > .note-children::before { border-top-width: 1px; }
+
+/* Dark mode inherits colors; widths above still apply */
 
 .empty-state {
     text-align: center;
@@ -429,7 +539,7 @@ footer {
 
 .notification {
     position: fixed;
-    top: 50px;
+    top: 4px;
     left: 50%;
     padding: 10px 16px;
     background: #28a745;
@@ -533,37 +643,16 @@ footer {
     background: #c82333;
 }
 
-/* Highlighted search results */
-.note-item.highlighted {
-    background: #fff3cd;
-    border-left: 4px solid #ffc107;
+/* Highlighted search results - very light outline only (no fill) */
+.note-item.search-hit {
+    background: transparent;
+    border-radius: 4px;
+    box-shadow: 0 0 0 2px rgba(255, 193, 7, 0.6);
 }
 
-.note-item.highlighted .note-content {
-    background: #fff3cd;
-    font-weight: bold;
-}
-
-/* Focus highlight animation */
+/* Focus highlight: pure color only, no animation/scale */
 .focus-highlight {
-    animation: focusGlow 2s ease-in-out;
     background: #e3f2fd !important;
-    border-left: 4px solid #2196f3 !important;
-}
-
-@keyframes focusGlow {
-    0% {
-        background: #2196f3;
-        transform: scale(1.02);
-    }
-    50% {
-        background: #e3f2fd;
-        transform: scale(1.01);
-    }
-    100% {
-        background: inherit;
-        transform: scale(1);
-    }
 }
 
 /* Make note content more clickable */
@@ -1292,7 +1381,6 @@ body.dark-mode .notes-list {
 }
 
 body.dark-mode .note-item {
-    border-left: 3px solid #555;
 }
 
 body.dark-mode .note-header {
@@ -1307,7 +1395,6 @@ body.dark-mode .note-header:hover {
 
 body.dark-mode .note-item.highlighted {
     background: #3a3a00;
-    border-left: 4px solid #ffeb3b;
 }
 
 body.dark-mode .note-item.highlighted .note-header {
@@ -1358,7 +1445,6 @@ body.dark-mode input.note-content:hover {
 }
 
 body.dark-mode .note-children {
-    border-left: 2px solid #555;
 }
 
 body.dark-mode .action-btn {
@@ -1383,6 +1469,7 @@ body.dark-mode .toggle-btn:hover {
     background: #4a4a4a;
     color: #ffffff;
 }
+/* Emoji color is fixed; no dark-mode override needed */
 
 body.dark-mode .empty-state {
     color: #aaa;

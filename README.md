@@ -147,6 +147,18 @@ Visit [TreeList on GitHub Pages](https://ahmedabdelmlak.github.io/TreeList/) to 
 - ✅ Focus mode for distraction-free writing
 - ✅ Improved notification system with multi-line support
 
+### New UI Features (Nov 2025)
+- ✅ Simplified layout: Removed connector lines between notes for a cleaner look
+- ✅ Sub-note icon: Leaf sub-notes now show a small badge (🔹) in the left indicator slot
+- ✅ Grouped actions: Added a single `⋯ Other` menu that contains Save As, Export Graph, Export Markdown, Export Text, and Shortcuts
+- ✅ Drag-to-reorder: Hold and drag the 🔹 badge to reorder sub-notes within the same parent (drops before/after based on cursor position)
+
+### New Search & Focus Features (Nov 2025)
+- ✅ In-place search highlighting with full context (no separate results view)
+- ✅ Focus mode highlight for a note and its parent, toggled via 👁️ or `Ctrl+F`
+- ✅ Optional Auto Focus mode and a single `Expand/Collapse All` toggle button
+- ✅ Softer visuals and slimmer top-edge notifications for better readability
+
 ### New Export Options
 - ✅ Markdown export with proper formatting
 - ✅ Plain text export with hierarchical structure
